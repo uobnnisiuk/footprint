@@ -2,8 +2,13 @@ import CoreBluetooth
 import SwiftUI
 
 final class BleManager: NSObject, ObservableObject {
-    static let serviceUUID = CBUUID(string: "6A8F0C6C-5ED6-4D2D-9EAD-1CC1E7E4F3A1")
-    static let characteristicUUID = CBUUID(string: "7C2B68D9-79A8-4C33-8D84-25D2F70E2B4F")
+    private enum BleConstants {
+        static let serviceUUIDString = "6A8F0C6C-5ED6-4D2D-9EAD-1CC1E7E4F3A1"
+        static let serviceUUID = CBUUID(string: serviceUUIDString)
+        static let characteristicUUID = CBUUID(string: "7C2B68D9-79A8-4C33-8D84-25D2F70E2B4F")
+        static let centralRestoreId = "fp.ble.central"
+        static let peripheralRestoreId = "fp.ble.peripheral"
+    }
 
     @Published private(set) var isScanning = false
     @Published private(set) var isAdvertising = false
@@ -19,6 +24,7 @@ final class BleManager: NSObject, ObservableObject {
     private var firstDetectLogged = false
     private var didAddService = false
     private var appState: String = "foreground"
+    private var didLogRestore = false
 
     var logFileURL: URL { logWriter.fileURL }
 
@@ -36,7 +42,7 @@ final class BleManager: NSObject, ObservableObject {
             delegate: self,
             queue: nil,
             options: [
-                CBCentralManagerOptionRestoreIdentifierKey: "fp.ble.central",
+                CBCentralManagerOptionRestoreIdentifierKey: BleConstants.centralRestoreId,
                 CBCentralManagerOptionShowPowerAlertKey: true
             ]
         )
@@ -45,7 +51,7 @@ final class BleManager: NSObject, ObservableObject {
             delegate: self,
             queue: nil,
             options: [
-                CBPeripheralManagerOptionRestoreIdentifierKey: "fp.ble.peripheral"
+                CBPeripheralManagerOptionRestoreIdentifierKey: BleConstants.peripheralRestoreId
             ]
         )
     }
@@ -67,6 +73,7 @@ final class BleManager: NSObject, ObservableObject {
         isTrialActive = true
         firstDetectLogged = false
         logEvent(eventType: "trial_start", trialId: trialId, rssi: nil)
+        updateBleStateForTrial()
         statusText = "trial started"
     }
 
@@ -76,6 +83,8 @@ final class BleManager: NSObject, ObservableObject {
         isTrialActive = false
         currentTrialId = nil
         firstDetectLogged = false
+        didLogRestore = false
+        updateBleStateForTrial()
         statusText = "trial ended"
     }
 
@@ -116,10 +125,30 @@ final class BleManager: NSObject, ObservableObject {
             return
         }
         centralManager.scanForPeripherals(
-            withServices: [Self.serviceUUID],
+            withServices: [BleConstants.serviceUUID],
             options: [CBCentralManagerScanOptionAllowDuplicatesKey: true]
         )
         isScanning = true
+    }
+
+    private func stopScanning() {
+        if centralManager.isScanning {
+            centralManager.stopScan()
+        }
+        isScanning = false
+    }
+
+    private func addServiceIfNeeded() {
+        guard !didAddService else { return }
+        let characteristic = CBMutableCharacteristic(
+            type: BleConstants.characteristicUUID,
+            properties: [.read],
+            value: nil,
+            permissions: [.readable]
+        )
+        let service = CBMutableService(type: BleConstants.serviceUUID, primary: true)
+        service.characteristics = [characteristic]
+        peripheralManager.add(service)
     }
 
     private func startAdvertising() {
@@ -127,12 +156,47 @@ final class BleManager: NSObject, ObservableObject {
         if peripheralManager.isAdvertising {
             return
         }
+        if !didAddService {
+            addServiceIfNeeded()
+            return
+        }
         let localName = "FP-" + String(settings.peerId.prefix(4))
         let advertisement: [String: Any] = [
-            CBAdvertisementDataServiceUUIDsKey: [Self.serviceUUID],
+            CBAdvertisementDataServiceUUIDsKey: [BleConstants.serviceUUID],
             CBAdvertisementDataLocalNameKey: String(localName)
         ]
         peripheralManager.startAdvertising(advertisement)
+    }
+
+    private func stopAdvertising() {
+        if peripheralManager.isAdvertising {
+            peripheralManager.stopAdvertising()
+        }
+        isAdvertising = false
+    }
+
+    private func updateBleStateForTrial() {
+        if isTrialActive {
+            startScanning()
+            startAdvertising()
+        } else {
+            stopScanning()
+            stopAdvertising()
+        }
+    }
+
+    private func restoreTrialIfNeeded(source: String) {
+        if currentTrialId == nil {
+            currentTrialId = UUID().uuidString
+        }
+        isTrialActive = true
+        firstDetectLogged = false
+        if !didLogRestore, let trialId = currentTrialId {
+            logEvent(eventType: "restore", trialId: trialId, rssi: nil)
+            didLogRestore = true
+        }
+        updateBleStateForTrial()
+        statusText = "restored (\(source))"
     }
 }
 
@@ -140,7 +204,11 @@ extension BleManager: CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         switch central.state {
         case .poweredOn:
-            startScanning()
+            if isTrialActive {
+                startScanning()
+            } else {
+                stopScanning()
+            }
             statusText = "central on"
         case .poweredOff:
             isScanning = false
@@ -155,6 +223,10 @@ extension BleManager: CBCentralManagerDelegate {
             isScanning = false
             statusText = "central state \(central.state.rawValue)"
         }
+    }
+
+    func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
+        restoreTrialIfNeeded(source: "central")
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
@@ -173,18 +245,11 @@ extension BleManager: CBPeripheralManagerDelegate {
     func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
         switch peripheral.state {
         case .poweredOn:
-            if !didAddService {
-                let characteristic = CBMutableCharacteristic(
-                    type: Self.characteristicUUID,
-                    properties: [.read],
-                    value: nil,
-                    permissions: [.readable]
-                )
-                let service = CBMutableService(type: Self.serviceUUID, primary: true)
-                service.characteristics = [characteristic]
-                peripheral.add(service)
-            } else {
+            addServiceIfNeeded()
+            if isTrialActive {
                 startAdvertising()
+            } else {
+                stopAdvertising()
             }
             statusText = "peripheral on"
         case .poweredOff:
@@ -202,13 +267,19 @@ extension BleManager: CBPeripheralManagerDelegate {
         }
     }
 
+    func peripheralManager(_ peripheral: CBPeripheralManager, willRestoreState dict: [String: Any]) {
+        restoreTrialIfNeeded(source: "peripheral")
+    }
+
     func peripheralManager(_ peripheral: CBPeripheralManager, didAdd service: CBService, error: Error?) {
         if let error = error {
             statusText = "service add error: \(error.localizedDescription)"
             return
         }
         didAddService = true
-        startAdvertising()
+        if isTrialActive {
+            startAdvertising()
+        }
     }
 
     func peripheralManagerDidStartAdvertising(_ peripheral: CBPeripheralManager, error: Error?) {
@@ -222,7 +293,7 @@ extension BleManager: CBPeripheralManagerDelegate {
     }
 
     func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveRead request: CBATTRequest) {
-        guard request.characteristic.uuid == Self.characteristicUUID else {
+        guard request.characteristic.uuid == BleConstants.characteristicUUID else {
             peripheral.respond(to: request, withResult: .requestNotSupported)
             return
         }

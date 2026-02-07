@@ -7,6 +7,7 @@
 ## Runbook (measurement)
 - Runbook: `spikes/spike-0003/runbook.md`
 - Condition set: same room (5 min), same floor (30 min), same building (120 min)
+- Tag alignment: proximity_tag uses room/floor/building on both iOS and Android.
 
 ## Aggregation (analysis)
 1. Collect jsonl logs from iOS and Android.
@@ -15,6 +16,8 @@
 3. Outputs:
    - `spikes/spike-0003/analysis/out/summary.md`
    - `spikes/spike-0003/analysis/out/summary.csv`
+4. Notes:
+   - summarize.py normalizes app_state so Android "service" groups with "background".
 
 ## Results
 - Paste the contents of `spikes/spike-0003/analysis/out/summary.md` here.

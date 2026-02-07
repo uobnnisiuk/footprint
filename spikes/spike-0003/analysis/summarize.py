@@ -66,6 +66,14 @@ def normalize_number(value: Any) -> str:
     return f"{num:g}"
 
 
+def normalize_app_state(value: Any) -> str:
+    text = normalize_str(value)
+    lowered = text.lower()
+    if lowered == "service":
+        return "background"
+    return text
+
+
 def normalize_low_power(record: Dict[str, Any]) -> str:
     if "low_power_tag" in record:
         return normalize_str(record.get("low_power_tag"))
@@ -142,7 +150,7 @@ def write_demo_logs(target_dir: Path) -> List[Path]:
             "os": "Android",
             "app_state": "fg",
             "low_power_tag": "normal",
-            "proximity_tag": "near",
+            "proximity_tag": "room",
             "distance_m_tag": "2",
             "duration_target_min": 5,
             "peer_id": "peer-android",
@@ -156,7 +164,7 @@ def write_demo_logs(target_dir: Path) -> List[Path]:
             "os": "Android",
             "app_state": "service",
             "low_power_tag": "normal",
-            "proximity_tag": "near",
+            "proximity_tag": "room",
             "distance_m_tag": "2",
             "duration_target_min": 5,
             "peer_id": "peer-android",
@@ -303,7 +311,8 @@ def main() -> int:
         proximity_tag = normalize_str(base_record.get("proximity_tag"))
         distance_tag = normalize_number(base_record.get("distance_m_tag"))
         duration_tag = normalize_number(base_record.get("duration_target_min"))
-        app_state = normalize_str(state_record.get("app_state"))
+        app_state_raw = normalize_str(state_record.get("app_state"))
+        app_state = normalize_app_state(app_state_raw)
         low_power = normalize_low_power(state_record)
         os_name = normalize_str(base_record.get("os"))
 
@@ -360,6 +369,7 @@ def main() -> int:
                 "duration_target_min": duration_tag,
                 "duration_target_min_num": "" if duration_min is None else duration_min,
                 "app_state": app_state,
+                "app_state_raw": app_state_raw,
                 "low_power": low_power,
                 "trial_start_ts": trial["start_ts"].isoformat(),
                 "first_detect_ts": ""
@@ -390,6 +400,7 @@ def main() -> int:
             "duration_target_min",
             "duration_target_min_num",
             "app_state",
+            "app_state_raw",
             "low_power",
             "trial_start_ts",
             "first_detect_ts",

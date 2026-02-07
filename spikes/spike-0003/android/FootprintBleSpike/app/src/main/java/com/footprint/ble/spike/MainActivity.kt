@@ -35,7 +35,7 @@ class MainActivity : AppCompatActivity() {
             startServiceFlow()
         } else if (!allGranted) {
             pendingStartService = false
-            Toast.makeText(this, "Permissions required for BLE", Toast.LENGTH_SHORT).show()
+            notifyPermissionMissing()
         }
     }
 
@@ -84,9 +84,10 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.button_start_service).setOnClickListener {
             updatePrefsFromUi()
             pendingStartService = true
-            if (ensurePermissions()) {
-                startServiceFlow()
+            if (requestPermissionsIfMissing()) {
+                return@setOnClickListener
             }
+            startServiceFlow()
         }
 
         findViewById<Button>(R.id.button_stop_service).setOnClickListener {
@@ -118,7 +119,17 @@ class MainActivity : AppCompatActivity() {
         Prefs.setLowPowerTag(this, if (switchLowPower.isChecked) "low" else "normal")
     }
 
-    private fun ensurePermissions(): Boolean {
+    private fun requestPermissionsIfMissing(): Boolean {
+        val missing = getMissingPermissions()
+        return if (missing.isNotEmpty()) {
+            permissionLauncher.launch(missing.toTypedArray())
+            true
+        } else {
+            false
+        }
+    }
+
+    private fun getMissingPermissions(): List<String> {
         val needed = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             needed += android.Manifest.permission.BLUETOOTH_SCAN
@@ -131,19 +142,25 @@ class MainActivity : AppCompatActivity() {
             needed += android.Manifest.permission.POST_NOTIFICATIONS
         }
 
-        val missing = needed.filter {
+        return needed.filter {
             ContextCompat.checkSelfPermission(this, it) !=
                 android.content.pm.PackageManager.PERMISSION_GRANTED
         }
-        return if (missing.isNotEmpty()) {
-            permissionLauncher.launch(missing.toTypedArray())
-            false
-        } else {
-            true
-        }
+    }
+
+    private fun hasAllPermissions(): Boolean = getMissingPermissions().isEmpty()
+
+    private fun notifyPermissionMissing() {
+        BleLogger.logEvent(this, eventType = "permission_missing", appState = "fg", rssi = null)
+        Toast.makeText(this, "Permissions required for BLE", Toast.LENGTH_SHORT).show()
     }
 
     private fun startServiceFlow() {
+        if (!hasAllPermissions()) {
+            pendingStartService = false
+            notifyPermissionMissing()
+            return
+        }
         if (!ensureBluetoothEnabled()) {
             return
         }

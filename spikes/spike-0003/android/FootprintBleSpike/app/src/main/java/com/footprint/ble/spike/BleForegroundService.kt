@@ -16,8 +16,10 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.IBinder
 import android.os.ParcelUuid
@@ -30,11 +32,41 @@ class BleForegroundService : Service() {
     private var scanCallback: ScanCallback? = null
     private var advertiseCallback: AdvertiseCallback? = null
     private var started = false
+    private val bluetoothStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (BluetoothAdapter.ACTION_STATE_CHANGED != intent?.action) {
+                return
+            }
+            val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+            when (state) {
+                BluetoothAdapter.STATE_OFF -> {
+                    BleLogger.logEvent(
+                        this@BleForegroundService,
+                        eventType = "bluetooth_off",
+                        appState = "service",
+                        rssi = null
+                    )
+                }
+                BluetoothAdapter.STATE_ON -> {
+                    BleLogger.logEvent(
+                        this@BleForegroundService,
+                        eventType = "bluetooth_on",
+                        appState = "service",
+                        rssi = null
+                    )
+                }
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
         startForeground(BleConstants.NOTIFICATION_ID, buildNotification("BLE active"))
+        registerReceiver(
+            bluetoothStateReceiver,
+            IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -48,6 +80,11 @@ class BleForegroundService : Service() {
     override fun onDestroy() {
         stopBle()
         stopForeground(STOP_FOREGROUND_REMOVE)
+        try {
+            unregisterReceiver(bluetoothStateReceiver)
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "Bluetooth receiver not registered", e)
+        }
         super.onDestroy()
     }
 
@@ -58,6 +95,14 @@ class BleForegroundService : Service() {
         val adapter = manager.adapter
         if (adapter == null || !adapter.isEnabled) {
             Log.w(TAG, "Bluetooth disabled or unavailable")
+            if (adapter != null && !adapter.isEnabled) {
+                BleLogger.logEvent(
+                    this,
+                    eventType = "bluetooth_off",
+                    appState = "service",
+                    rssi = null
+                )
+            }
             stopSelf()
             return
         }

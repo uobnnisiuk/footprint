@@ -26,7 +26,7 @@ reproduce the same conditions and collect comparable logs.
 - Placement: same room, line-of-sight if possible, 1-3m separation.
 - Tags:
   - iOS proximity_tag: room
-  - Android proximity_tag: near
+  - Android proximity_tag: room
   - distance_m_tag: closest available option to the actual separation
   - duration_target_min: 5
 
@@ -34,7 +34,7 @@ reproduce the same conditions and collect comparable logs.
 - Placement: same floor, different rooms or hallway, ~10-30m separation.
 - Tags:
   - iOS proximity_tag: floor
-  - Android proximity_tag: mid
+  - Android proximity_tag: floor
   - distance_m_tag: closest available option to the actual separation
   - duration_target_min: 30
 
@@ -42,7 +42,7 @@ reproduce the same conditions and collect comparable logs.
 - Placement: same building, different floors or far ends, ~30-100m separation.
 - Tags:
   - iOS proximity_tag: building
-  - Android proximity_tag: far
+  - Android proximity_tag: building
   - distance_m_tag: closest available option to the actual separation
   - duration_target_min: 120
 
