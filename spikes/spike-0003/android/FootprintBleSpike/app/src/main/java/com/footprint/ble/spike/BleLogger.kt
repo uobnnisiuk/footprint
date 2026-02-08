@@ -17,8 +17,9 @@ object BleLogger {
         if (!firstLogged) {
             logEvent(context, eventType = "first_detect", appState = "service", rssi = rssi)
             Prefs.setFirstDetectLogged(context, true)
+        } else {
+            logEvent(context, eventType = "detect", appState = "service", rssi = rssi)
         }
-        logEvent(context, eventType = "detect", appState = "service", rssi = rssi)
     }
 
     fun logEvent(
