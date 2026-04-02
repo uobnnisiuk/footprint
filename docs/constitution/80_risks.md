@@ -204,6 +204,7 @@ iOS BG BLE は「すれ違い数秒」の検出を保証できないが、「持
 
 * **概要**: 取得・提示できる情報があっても、探索開始点/優先度/範囲が変わらず「無くても同じ」扱いになると、現場で参照されない恐れがある。
 * **影響**: 導入しても救命効果に結びつかず、運用に組み込まれない（実効性の欠落）。
+* **検証フレーム**: RFC-0009（`docs/rfc/RFC-0009-validate-rescue-evidence.md`）で MEL（Minimum Evidence Line）・Decision Scenario Matrix・Accept/Reject 基準を定義。A-3（提示導線の設計可能性）が未検証。
 
 ---
 
