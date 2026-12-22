@@ -30,6 +30,9 @@ Reduce early decision mistakes in rescue by providing:
 - **IF-SEARCH-001**: 探索モードの情報開示レベル
   - オープン探索 → 「存在のみ」（同一性・特定に至る情報は返さない）
   - 対象キー探索 → 「同一性・特定あり得る」（キー保持者のみ到達可能）
+  - 語義（DEC-0011）　「特定」は匿名の論理対象の同一性を確定することを指す。
+  - 確定条件　対象キーの所持だけでは同一性を確定せず、根拠が不足するときは複数候補や未知を保持する。
+  - 禁止事項　全モードで観測対象を実世界の個人の身元に直接・間接に結び付けることを禁止する。
 
 ## Layering (Hard boundaries)
 - L0: Footprint Core (facts + blank, append-only, SSOT)
